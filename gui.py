@@ -274,8 +274,18 @@ def list_panel(parent):
 
 def bar(parent, *actions):
     row = ttk.Frame(parent)
-    for label, func in actions:
-        ttk.Button(row, text=label, command=func).pack(side="left", padx=(0, 3))
+    buttons = [ttk.Button(row, text=label, command=func, width=-1) for label, func in actions]
+    def wrap(width):
+        used = line = col = 0
+        for button in buttons:
+            size = button.winfo_reqwidth() + 4
+            if used and used + size > width:
+                used, line, col = 0, line + 1, 0
+            button.grid(row=line, column=col, sticky="w", padx=(0, 2))
+            used += size
+            col += 1
+    wrap(10000)
+    row.bind("<Configure>", lambda e: wrap(e.width))
     row.pack(fill="x", pady=4)
     return row
 
@@ -301,12 +311,22 @@ class App:
         self.profile = tk.StringVar(value=cfg["initial"])
         self.macro = tk.StringVar()
         self.group = tk.StringVar(value=LABEL["devices"])
+        self.style = ttk.Style(root)
+        self.style.theme_use("clam")
+        self.preference = Path(path).with_name(".omnicontrol-theme")
+        try:
+            dark = self.preference.read_text(encoding="ascii").strip() == "dark"
+        except (OSError, UnicodeError):
+            dark = False
+        self.dark = tk.BooleanVar(value=dark)
         outer = ttk.Frame(root, padding=8)
         outer.pack(fill="both", expand=True)
         header = ttk.Frame(outer)
         header.pack(fill="x", pady=(0, 5))
         ttk.Label(header, text="OmniControl", font=("TkDefaultFont", 14, "bold")).pack(side="left")
         ttk.Button(header, text="Speichern", command=self.save).pack(side="right")
+        ttk.Checkbutton(header, text="Dark Mode", variable=self.dark,
+                        command=self.change_theme).pack(side="right", padx=6)
         self.tabs = ttk.Notebook(outer)
         self.tabs.pack(fill="both", expand=True)
         edit = ttk.Frame(self.tabs, padding=6)
@@ -315,12 +335,15 @@ class App:
         self.tabs.add(cat, text="Verwaltung")
 
         palette = ttk.Labelframe(edit, text="Funktionsliste", padding=4)
-        palette.pack(side="left", fill="both", padx=(0, 6))
+        edit.columnconfigure(0, weight=0)
+        edit.columnconfigure(1, weight=1)
+        edit.rowconfigure(0, weight=1)
+        palette.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         self.palette = list_panel(palette)
         self.palette.configure(width=23)
         bar(palette, ("Simulieren", self.test_palette))
         self.dest = ttk.Notebook(edit)
-        self.dest.pack(fill="both", expand=True)
+        self.dest.grid(row=0, column=1, sticky="nsew")
         remote = ttk.Frame(self.dest, padding=5)
         macros = ttk.Frame(self.dest, padding=5)
         self.dest.add(remote, text="Fernbedienung")
@@ -334,7 +357,7 @@ class App:
         self.devices = ttk.Combobox(choice, textvariable=self.profile, state="readonly")
         self.devices.pack(side="left")
         self.devices.bind("<<ComboboxSelected>>", lambda _: self.refresh_remote())
-        ttk.Label(remote, text="Funktion von links auf eine Taste ziehen.").pack(anchor="w", pady=3)
+        ttk.Label(remote, text="Funktion auf eine Taste ziehen.").pack(anchor="w", pady=3)
         table = ttk.Frame(remote)
         table.pack(fill="both", expand=True)
         self.keys = ttk.Treeview(table, columns=("key", "fid"), show="headings", selectmode="browse")
@@ -356,7 +379,7 @@ class App:
         self.macros.bind("<<ComboboxSelected>>", lambda _: self.refresh_steps())
         self.mode = ttk.Label(pick)
         self.mode.pack(side="left", padx=4)
-        ttk.Label(macros, text="Funktion in die Schrittliste ziehen; Schritte durch Ziehen verschieben.").pack(anchor="w", pady=3)
+        ttk.Label(macros, text="Schritte durch Ziehen einfügen oder verschieben.").pack(anchor="w", pady=3)
         self.stepbox = list_panel(macros)
         bar(macros, ("Anhängen", self.append_selected), ("Hoch", lambda: self.move(-1)),
             ("Runter", lambda: self.move(1)), ("Entfernen", self.remove_step),
@@ -376,7 +399,7 @@ class App:
 
         out = ttk.Labelframe(outer, text="Simulationsprotokoll · keine Hardware")
         out.pack(fill="x", pady=(6, 2))
-        self.output = tk.Text(out, height=4, width=65, state="disabled", wrap="word")
+        self.output = tk.Text(out, height=4, width=1, state="disabled", wrap="word")
         scroll = ttk.Scrollbar(out, command=self.output.yview)
         self.output.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
@@ -384,7 +407,61 @@ class App:
         ttk.Label(outer, textvariable=self.status).pack(anchor="w")
         root.bind("<Control-s>", lambda _: self.save())
         root.protocol("WM_DELETE_WINDOW", self.close)
+        self.compact = None
+        def reflow(event):
+            compact = event.width < edit.winfo_fpixels("5.3i")
+            if compact == self.compact:
+                return
+            self.compact = compact
+            palette.grid_configure(columnspan=2 if compact else 1, padx=(0, 0 if compact else 6))
+            self.dest.grid_configure(row=int(compact), column=0 if compact else 1,
+                                     columnspan=2 if compact else 1)
+            edit.rowconfigure(0, weight=0 if compact else 1)
+            edit.rowconfigure(1, weight=int(compact))
+            self.palette.configure(height=2 if compact else 8)
+        edit.bind("<Configure>", reflow)
+        def resize_log(event):
+            if event.widget is root:
+                lines = 1 if event.height < root.winfo_fpixels("4.6i") else 4
+                if int(self.output.cget("height")) != lines:
+                    self.output.configure(height=lines)
+        root.bind("<Configure>", resize_log, add="+")
+        self.apply_theme()
         self.refresh()
+
+    def change_theme(self):
+        self.apply_theme()
+        try:
+            self.preference.write_text("dark" if self.dark.get() else "light", encoding="ascii")
+        except OSError:
+            self.status.set("Design für diese Sitzung geändert; Einstellung nicht speicherbar.")
+
+    def apply_theme(self):
+        bg, field, fg, active, border = (
+            ("#242931", "#181c22", "#edf1f7", "#394452", "#596675") if self.dark.get()
+            else ("#eef1f4", "#ffffff", "#18222c", "#d7e2eb", "#8896a3"))
+        select = "#305b80"
+        self.style.configure(".", background=bg, foreground=fg, fieldbackground=field,
+                             bordercolor=border, lightcolor=bg, darkcolor=border,
+                             troughcolor=field, arrowcolor=fg, selectbackground=select,
+                             selectforeground="white", insertcolor=fg)
+        for kind in ("TButton", "TCheckbutton", "Treeview.Heading", "TNotebook.Tab"):
+            self.style.map(kind, background=[("active", active), ("selected", active)],
+                           foreground=[("disabled", border), ("!disabled", fg)])
+        self.style.map("TCombobox", fieldbackground=[("readonly", field)],
+                       foreground=[("readonly", fg)])
+        # clam sets its own Treeview row background, overriding the base style.
+        self.style.configure("Treeview", background=field, fieldbackground=field, foreground=fg)
+        self.style.map("Treeview", background=[("selected", select)],
+                       foreground=[("selected", "white")])
+        self.root.configure(background=bg)
+        for name, value in (("*Background", bg), ("*Foreground", fg),
+                            ("*Listbox.background", field), ("*Listbox.selectBackground", select),
+                            ("*Listbox.selectForeground", "white")):
+            self.root.option_add(name, value)
+        for widget in (self.palette, self.catalog, self.stepbox, self.output):
+            widget.configure(background=field, foreground=fg, selectbackground=select,
+                             selectforeground="white", highlightbackground=border)
 
     @property
     def cfg(self):
@@ -641,6 +718,8 @@ class App:
 def main():
     root = tk.Tk()
     root.withdraw()
+    root.geometry(f"{min(1080, int(root.winfo_screenwidth() * .93))}x"
+                  f"{min(760, int(root.winfo_screenheight() * .85))}")
     try:
         cfg = load_config(CONFIG) if CONFIG.exists() else new_config()
         App(root, cfg)

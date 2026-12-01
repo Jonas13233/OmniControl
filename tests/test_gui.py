@@ -91,6 +91,34 @@ class TkTests(unittest.TestCase):
     def palette_index(self, fid):
         return list(self.app.palette.get(0, "end")).index(fid)
 
+    def test_resize_and_theme_preserve_editor(self):
+        a = self.app
+        before = copy.deepcopy(a.cfg)
+        for width, height, compact in [(480, 600, True), (1000, 620, False)]:
+            self.root.geometry(f"{width}x{height}")
+            self.root.update()
+            self.assertEqual(a.compact, compact)
+            self.assertGreater(a.keys.winfo_height(), 40)
+            self.assertLessEqual(a.keys.winfo_rootx() + a.keys.winfo_width(),
+                                 self.root.winfo_rootx() + width)
+        a.dark.set(True)
+        a.change_theme()
+        self.assertEqual(a.preference.read_text(), "dark")
+        self.assertEqual(a.palette.cget("background"), "#181c22")
+        self.assertEqual(a.swatch.cget("background"), before["devices"]["pc"]["color"])
+        self.assertFalse(a.model.dirty)
+        self.assertEqual(a.cfg, before)
+        self.assertFalse(self.path.exists())
+
+    def test_table_theme_colors(self):
+        a = self.app
+        for dark, field, fg in [(True, "#181c22", "#edf1f7"), (False, "#ffffff", "#18222c")]:
+            a.dark.set(dark)
+            a.apply_theme()
+            for state, bg, ink in [((), field, fg), (("selected",), "#305b80", "white")]:
+                self.assertEqual(a.style.lookup("Treeview", "background", state), bg)
+                self.assertEqual(a.style.lookup("Treeview", "foreground", state), ink)
+
     def test_drop_on_remote_per_device_and_roundtrip(self):
         a = self.app
         a.profile.set("tv")
