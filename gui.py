@@ -4,6 +4,7 @@ import copy
 import ipaddress
 import queue
 import re
+import sys
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -715,7 +716,23 @@ class App:
         self.root.destroy()
 
 
+def enable_native_dpi():
+    """Request native Windows rendering before Tk creates its first window."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    try:
+        set_context = ctypes.windll.user32.SetProcessDpiAwarenessContext
+    except AttributeError:  # Older Windows: at least use the system DPI.
+        ctypes.windll.user32.SetProcessDPIAware()
+        return
+    set_context.argtypes = [ctypes.c_void_p]
+    set_context.restype = ctypes.c_int
+    set_context(-4)  # PER_MONITOR_AWARE_V2; an existing manifest policy wins.
+
+
 def main():
+    enable_native_dpi()
     root = tk.Tk()
     root.withdraw()
     root.geometry(f"{min(1080, int(root.winfo_screenwidth() * .93))}x"
