@@ -1,0 +1,83 @@
+{
+  "devices": {
+    "pc": {
+      "color": "#0044aa"
+    },
+    "tv": {
+      "color": "#008811"
+    },
+    "teufel": {
+      "color": "#aa3300",
+      "plug": "audio"
+    }
+  },
+  "initial": "pc",
+  "plugs": {
+    "audio": {
+      "host": "192.0.2.1"
+    }
+  },
+  "functions": {
+    "profil_pc": {
+      "kind": "profile",
+      "target": "pc"
+    },
+    "profil_tv": {
+      "kind": "profile",
+      "target": "tv"
+    },
+    "profil_teufel": {
+      "kind": "profile",
+      "target": "teufel"
+    },
+    "audio_netz_ein": {
+      "kind": "plug",
+      "target": "audio",
+      "on": true
+    },
+    "wartezeit": {
+      "kind": "delay",
+      "ms": 3000
+    },
+    "decoder_ein": {
+      "kind": "ir",
+      "code": "nur_test"
+    },
+    "anlage_start": {
+      "kind": "sequence",
+      "steps": [
+        "audio_netz_ein",
+        "wartezeit",
+        "decoder_ein"
+      ]
+    }
+  },
+  "bindings": {
+    "pc": {
+      "KEY_F1": "profil_pc",
+      "KEY_F2": "profil_tv",
+      "KEY_F3": "profil_teufel"
+    },
+    "tv": {
+      "KEY_F1": "profil_pc",
+      "KEY_F2": "profil_tv",
+      "KEY_F3": "profil_teufel"
+    },
+    "teufel": {
+      "KEY_F1": "profil_pc",
+      "KEY_F2": "profil_tv",
+      "KEY_F3": "profil_teufel",
+      "KEY_POWER": "anlage_start"
+    }
+  },
+  "codes": {
+    "nur_test": {
+      "frequency_hz": 38000,
+      "timings_us": [
+        700,
+        350,
+        700
+      ]
+    }
+  }
+}

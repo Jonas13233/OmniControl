@@ -1,0 +1,11 @@
+/config.json
+*.jpeg
+*.jpg
+*.png
+*.pdf
+.env
+.env.*
+__pycache__/
+.venv/
+.pio/
+*.log
